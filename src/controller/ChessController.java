@@ -1,22 +1,53 @@
 package controller;
 
 import model.Board;
-import model.state.BlackTurnState;
+import model.Move;
+import model.Position;
+import model.enums.GameStatus;
+import model.enums.PieceType;
 import model.state.GameState;
 import model.state.WhiteTurnState;
 
+import java.util.List;
 
 public class ChessController {
-    private GameState state;
-    private Board board;
+    private final Board board;
+    private GameState state = new WhiteTurnState();
+    private GameStatus status;
 
     public ChessController() {
-        setState(new WhiteTurnState());
-        this.board = new Board();
+        this(Board.standard());
     }
 
-    public void changeTurn() {
-        setState(state instanceof WhiteTurnState ? new BlackTurnState() : new WhiteTurnState());
+    public ChessController(Board board) {
+        this.board = board;
+        updateStatus();
+    }
+
+    public List<Move> getLegalMoves(Position from) {
+        if (status.isOver() || !state.canSelect(board.getPieceAt(from))) {
+            return List.of();
+        }
+        return board.getLegalMoves(from);
+    }
+
+    public void makeMove(Move move, PieceType promotionType) {
+        if (!getLegalMoves(move.getFrom()).contains(move)) {
+            throw new IllegalArgumentException("Illegal move: " + move);
+        }
+        board.applyMove(move, promotionType);
+        state = state.next();
+        updateStatus();
+    }
+
+    private void updateStatus() {
+        boolean white = state.isWhiteTurn();
+        boolean inCheck = board.isInCheck(white);
+        if (board.hasAnyLegalMove(white)) {
+            status = inCheck ? GameStatus.CHECK : GameStatus.IN_PROGRESS;
+        } else {
+            status = inCheck ? GameStatus.CHECKMATE : GameStatus.STALEMATE;
+        }
     }
 
     public Board getBoard() {
@@ -27,8 +58,7 @@ public class ChessController {
         return this.state;
     }
 
-    public void setState(GameState state){
-        this.state = state;
+    public GameStatus getStatus() {
+        return this.status;
     }
-
 }

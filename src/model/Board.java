@@ -2,60 +2,46 @@ package model;
 
 import model.enums.PieceType;
 import model.factory.PieceFactory;
-import model.pieces.*;
+import model.pieces.Piece;
 
-import java.io.InvalidObjectException;
+import java.util.ArrayList;
+import java.util.List;
 
 public class Board {
-    private final Piece[][] pieces;
+    private static final PieceType[] BACK_RANK = {
+            PieceType.ROOK, PieceType.KNIGHT, PieceType.BISHOP, PieceType.QUEEN,
+            PieceType.KING, PieceType.BISHOP, PieceType.KNIGHT, PieceType.ROOK
+    };
+    private static final int SIZE = Position.BOARD_SIZE;
 
-    public Board() {
-        this.pieces = new Piece[8][8];
-        setupPieces();
+    private final Piece[][] pieces = new Piece[SIZE][SIZE];
+    private final AttackDetector attackDetector = new AttackDetector(this);
+    private Move lastMove;
+
+    private Board() {
     }
 
-    private void setupPieces() {
-        try {
-            // Place white pieces
-            setPieceAt(new Position(7, 0), PieceFactory.createPiece(PieceType.ROOK, true));
-            setPieceAt(new Position(7, 1), PieceFactory.createPiece(PieceType.KNIGHT, true));
-            setPieceAt(new Position(7, 2), PieceFactory.createPiece(PieceType.BISHOP, true));
-            setPieceAt(new Position(7, 3), PieceFactory.createPiece(PieceType.QUEEN, true));
-            setPieceAt(new Position(7, 4), PieceFactory.createPiece(PieceType.KING, true));
-            setPieceAt(new Position(7, 5), PieceFactory.createPiece(PieceType.BISHOP, true));
-            setPieceAt(new Position(7, 6), PieceFactory.createPiece(PieceType.KNIGHT, true));
-            setPieceAt(new Position(7, 7), PieceFactory.createPiece(PieceType.ROOK, true));
+    public static Board empty() {
+        return new Board();
+    }
 
-            for (int col = 0; col < 8; col++) {
-                setPieceAt(new Position(6, col), PieceFactory.createPiece(PieceType.PAWN, true));
-            }
-
-            // Place black pieces
-            setPieceAt(new Position(0, 0), PieceFactory.createPiece(PieceType.ROOK, false));
-            setPieceAt(new Position(0, 1), PieceFactory.createPiece(PieceType.KNIGHT, false));
-            setPieceAt(new Position(0, 2), PieceFactory.createPiece(PieceType.BISHOP, false));
-            setPieceAt(new Position(0, 3), PieceFactory.createPiece(PieceType.QUEEN, false));
-            setPieceAt(new Position(0, 4), PieceFactory.createPiece(PieceType.KING, false));
-            setPieceAt(new Position(0, 5), PieceFactory.createPiece(PieceType.BISHOP, false));
-            setPieceAt(new Position(0, 6), PieceFactory.createPiece(PieceType.KNIGHT, false));
-            setPieceAt(new Position(0, 7), PieceFactory.createPiece(PieceType.ROOK, false));
-
-            for (int col = 0; col < 8; col++) {
-                setPieceAt(new Position(1, col), PieceFactory.createPiece(PieceType.PAWN, false));
-            }
+    public static Board standard() {
+        Board board = new Board();
+        for (int column = 0; column < SIZE; column++) {
+            board.place(0, column, BACK_RANK[column], false);
+            board.place(1, column, PieceType.PAWN, false);
+            board.place(6, column, PieceType.PAWN, true);
+            board.place(7, column, BACK_RANK[column], true);
         }
-        catch(InvalidObjectException exception) {
-            throw new RuntimeException();
-        }
-
+        return board;
     }
 
-    public Piece[][] getPieces() {
-        return this.pieces;
+    private void place(int row, int column, PieceType type, boolean isWhite) {
+        setPieceAt(new Position(row, column), PieceFactory.createPiece(type, isWhite));
     }
 
-    public Piece getPieceAt(Position pos) {
-        return pieces[pos.getRow()][pos.getColumn()];
+    public Piece getPieceAt(Position position) {
+        return pieces[position.getRow()][position.getColumn()];
     }
 
     public Board setPieceAt(Position position, Piece piece) {
@@ -63,14 +49,109 @@ public class Board {
         return this;
     }
 
-    public boolean movePiece(Position from, Position to) {
-        pieces[to.getRow()][to.getColumn()] = pieces[from.getRow()][from.getColumn()];
-        pieces[from.getRow()][from.getColumn()] = null;
-        return true;
-    }
-
     public boolean isEmpty(Position position) {
-        return pieces[position.getRow()][position.getColumn()] == null ? true : false;
+        return getPieceAt(position) == null;
     }
 
+    public Move getLastMove() {
+        return this.lastMove;
+    }
+
+    public void applyMove(Move move, PieceType promotionType) {
+        Position from = move.getFrom();
+        Position to = move.getTo();
+        Piece piece = getPieceAt(from);
+        if (piece == null) {
+            throw new IllegalArgumentException("No piece at " + from);
+        }
+
+        if (move.isEnPassant()) {
+            setPieceAt(new Position(from.getRow(), to.getColumn()), null);
+        }
+        if (move.isCastling()) {
+            moveCastlingRook(from, to);
+        }
+
+        Piece landed = move.isPromotion() ? promote(piece, promotionType) : piece;
+        setPieceAt(to, landed.setHasMoved(true));
+        setPieceAt(from, null);
+        lastMove = move;
+    }
+
+    private void moveCastlingRook(Position kingFrom, Position kingTo) {
+        boolean kingSide = kingTo.getColumn() > kingFrom.getColumn();
+        Position rookFrom = new Position(kingFrom.getRow(), kingSide ? SIZE - 1 : 0);
+        Position rookTo = new Position(kingFrom.getRow(), (kingFrom.getColumn() + kingTo.getColumn()) / 2);
+        setPieceAt(rookTo, getPieceAt(rookFrom).setHasMoved(true));
+        setPieceAt(rookFrom, null);
+    }
+
+    private Piece promote(Piece pawn, PieceType promotionType) {
+        PieceType type = promotionType == null ? PieceType.QUEEN : promotionType;
+        if (type == PieceType.KING || type == PieceType.PAWN) {
+            throw new IllegalArgumentException("Cannot promote to " + type);
+        }
+        return PieceFactory.createPiece(type, pawn.isWhite());
+    }
+
+    public Board copy() {
+        Board copy = new Board();
+        for (int row = 0; row < SIZE; row++) {
+            for (int column = 0; column < SIZE; column++) {
+                Piece piece = pieces[row][column];
+                copy.pieces[row][column] = piece == null ? null : piece.copy();
+            }
+        }
+        copy.lastMove = lastMove;
+        return copy;
+    }
+
+    public boolean isSquareAttacked(Position position, boolean byWhite) {
+        return attackDetector.isAttacked(position, byWhite);
+    }
+
+    public boolean isInCheck(boolean white) {
+        Position king = findKing(white);
+        return king != null && isSquareAttacked(king, !white);
+    }
+
+    public List<Move> getLegalMoves(Position from) {
+        Piece piece = getPieceAt(from);
+        if (piece == null) {
+            return List.of();
+        }
+        return piece.getCandidateMoves(this, from).stream()
+                .filter(move -> !leavesKingInCheck(move, piece.isWhite()))
+                .toList();
+    }
+
+    public boolean hasAnyLegalMove(boolean white) {
+        return positionsOf(white).stream().anyMatch(position -> !getLegalMoves(position).isEmpty());
+    }
+
+    private boolean leavesKingInCheck(Move move, boolean white) {
+        Board after = copy();
+        after.applyMove(move, PieceType.QUEEN);
+        return after.isInCheck(white);
+    }
+
+    private Position findKing(boolean white) {
+        return positionsOf(white).stream()
+                .filter(position -> getPieceAt(position).getType() == PieceType.KING)
+                .findFirst()
+                .orElse(null);
+    }
+
+    private List<Position> positionsOf(boolean white) {
+        List<Position> positions = new ArrayList<>();
+        for (int row = 0; row < SIZE; row++) {
+            for (int column = 0; column < SIZE; column++) {
+                Piece piece = pieces[row][column];
+                if (piece != null && piece.isWhite() == white) {
+                    positions.add(new Position(row, column));
+                }
+            }
+        }
+        return positions;
+    }
 }

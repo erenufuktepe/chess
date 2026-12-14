@@ -1,10 +1,15 @@
 package model.state;
 
-import controller.ChessController;
-import model.Position;
+import model.pieces.Piece;
 
 public interface GameState {
 
-    public boolean canPlay(Position position, ChessController controller);
+    boolean isWhiteTurn();
+
+    GameState next();
+
+    default boolean canSelect(Piece piece) {
+        return piece != null && piece.isWhite() == isWhiteTurn();
+    }
 
 }

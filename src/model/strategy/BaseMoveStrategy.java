@@ -5,39 +5,47 @@ import model.Move;
 import model.pieces.Piece;
 import model.Position;
 
+import java.util.ArrayList;
 import java.util.List;
 
 public abstract class BaseMoveStrategy implements MoveStrategy {
 
-    public boolean isValidPosition(Position position) {
-        return position.getRow() >= 0 && position.getRow() < 8 && position.getColumn() >= 0 && position.getColumn() < 8;
-    }
-
-    public List<Move> addMovesInDirection(Position start, Board board, List<Move> moves,
-                                    int rowIncrement, int colIncrement, Piece piece) {
-        int row = start.getRow();
-        int col = start.getColumn();
-
-        while (true) {
-            row += rowIncrement;
-            col += colIncrement;
-            Position newPosition = new Position(row, col);
-
-            if (!isValidPosition(newPosition)) break;
-
-
-            Piece target = board.getPieceAt(newPosition);
-
-            if (target == null) {
-                moves.add(new Move(start, newPosition, null, false, false));
-            }
-            else {
-                if (target.isWhite() != piece.isWhite()) {
-                    moves.add(new Move(start, newPosition, target, false, false));
+    protected List<Move> slide(Position from, Board board, Piece piece, int[][] directions) {
+        List<Move> moves = new ArrayList<>();
+        for (int[] direction : directions) {
+            Position current = from.offset(direction[0], direction[1]);
+            while (current.isOnBoard()) {
+                Piece target = board.getPieceAt(current);
+                if (target == null) {
+                    moves.add(new Move(from, current, null));
+                } else {
+                    if (isEnemy(target, piece)) {
+                        moves.add(new Move(from, current, target));
+                    }
+                    break;
                 }
-                break;
+                current = current.offset(direction[0], direction[1]);
             }
         }
         return moves;
+    }
+
+    protected List<Move> step(Position from, Board board, Piece piece, int[][] offsets) {
+        List<Move> moves = new ArrayList<>();
+        for (int[] offset : offsets) {
+            Position destination = from.offset(offset[0], offset[1]);
+            if (!destination.isOnBoard()) {
+                continue;
+            }
+            Piece target = board.getPieceAt(destination);
+            if (target == null || isEnemy(target, piece)) {
+                moves.add(new Move(from, destination, target));
+            }
+        }
+        return moves;
+    }
+
+    protected boolean isEnemy(Piece target, Piece piece) {
+        return target != null && target.isWhite() != piece.isWhite();
     }
 }

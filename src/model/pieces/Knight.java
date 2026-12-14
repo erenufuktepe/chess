@@ -1,9 +1,10 @@
 package model.pieces;
 
+import model.enums.PieceType;
 import model.strategy.KnightMoveStrategy;
 
 public class Knight extends Piece {
     public Knight(boolean isWhite) {
-        super(isWhite, new KnightMoveStrategy());
+        super(PieceType.KNIGHT, isWhite, new KnightMoveStrategy());
     }
 }

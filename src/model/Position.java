@@ -1,8 +1,12 @@
 package model;
 
-public class Position {
-    private int row;
-    private int column;
+import java.util.Objects;
+
+public final class Position {
+    public static final int BOARD_SIZE = 8;
+
+    private final int row;
+    private final int column;
 
     public Position(int row, int column) {
         this.row = row;
@@ -13,17 +17,30 @@ public class Position {
         return this.row;
     }
 
-    public Position setRow(int row) {
-        this.row = row;
-        return this;
-    }
-
     public int getColumn() {
         return this.column;
     }
 
-    public Position setColumn(int column) {
-        this.column = column;
-        return this;
+    public Position offset(int rowDelta, int columnDelta) {
+        return new Position(row + rowDelta, column + columnDelta);
+    }
+
+    public boolean isOnBoard() {
+        return row >= 0 && row < BOARD_SIZE && column >= 0 && column < BOARD_SIZE;
+    }
+
+    @Override
+    public boolean equals(Object other) {
+        return other instanceof Position position && position.row == row && position.column == column;
+    }
+
+    @Override
+    public int hashCode() {
+        return Objects.hash(row, column);
+    }
+
+    @Override
+    public String toString() {
+        return "(" + row + ", " + column + ")";
     }
 }

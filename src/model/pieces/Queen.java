@@ -1,9 +1,10 @@
 package model.pieces;
 
+import model.enums.PieceType;
 import model.strategy.QueenMoveStrategy;
 
 public class Queen extends Piece {
     public Queen(boolean isWhite) {
-        super(isWhite, new QueenMoveStrategy());
+        super(PieceType.QUEEN, isWhite, new QueenMoveStrategy());
     }
 }

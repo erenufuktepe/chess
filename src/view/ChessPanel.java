@@ -2,99 +2,102 @@ package view;
 
 import controller.ChessController;
 import model.Move;
-import model.pieces.Piece;
 import model.Position;
+import model.enums.GameStatus;
+import model.enums.PieceType;
+import model.pieces.Piece;
 
 import javax.swing.*;
 import java.awt.*;
-import java.awt.event.ActionListener;
 import java.util.List;
+import java.util.Optional;
 
 public class ChessPanel extends JPanel {
-    private final Square[][] squares;
-    private ChessController controller;
-    private Square activeSquare;
+    private static final int SIZE = Position.BOARD_SIZE;
+    private static final PieceType[] PROMOTION_CHOICES = {
+            PieceType.QUEEN, PieceType.ROOK, PieceType.BISHOP, PieceType.KNIGHT
+    };
+
+    private final Square[][] squares = new Square[SIZE][SIZE];
+    private final ChessController controller = new ChessController();
+    private final PieceIcons icons = new PieceIcons(Square.SIZE);
+    private final JLabel statusLabel = new JLabel();
+    private List<Move> highlightedMoves = List.of();
 
     public ChessPanel() {
-        this.squares = new Square[8][8];
-        this.controller = new ChessController();
         setLayout(null);
+        statusLabel.setBounds(Square.SIZE, 10, SIZE * Square.SIZE, 30);
+        add(statusLabel);
         addSquares();
+        render();
     }
 
     private void addSquares() {
-        for(int x = 0; x < 8; x++) {
-            for(int y = 0; y < 8; y++) {
-                Color color = (x + y) % 2 == 0  ? Color.WHITE : Color.DARK_GRAY;
-                squares[x][y] = new Square(x, y, color);
-
-                if(controller.getBoard().getPieces()[x][y] != null) {
-                    squares[x][y].drawIcon(controller.getBoard().getPieces()[x][y].isWhite(), controller.getBoard().getPieces()[x][y].getClass().getSimpleName());
-                }
-                squares[x][y].addActionListener(onSquareClick());
-                add(squares[x][y]);
+        for (int row = 0; row < SIZE; row++) {
+            for (int column = 0; column < SIZE; column++) {
+                Color color = (row + column) % 2 == 0 ? Color.WHITE : Color.DARK_GRAY;
+                Square square = new Square(new Position(row, column), color);
+                square.addActionListener(event -> onSquareClick(square.getPosition()));
+                squares[row][column] = square;
+                add(square);
             }
         }
     }
 
-    public ActionListener onSquareClick() throws RuntimeException {
-        return event -> {
-            Square squareClicked = (Square) event.getSource();
+    private void onSquareClick(Position clicked) {
+        Optional<Move> move = highlightedMoves.stream()
+                .filter(candidate -> candidate.getTo().equals(clicked))
+                .findFirst();
 
-            if(!squareClicked.isMoveAction() && squareClicked.hasPiece()) {
-                if(controller.getState().canPlay(new Position(squareClicked.getRow(), squareClicked.getColumn()), controller)){
-                    resetSquares();
-                    return;
-                }
+        if (move.isPresent()) {
+            play(move.get());
+        } else {
+            highlightedMoves = controller.getLegalMoves(clicked);
+        }
+        render();
+    }
+
+    private void play(Move move) {
+        PieceType promotion = move.isPromotion() ? askPromotion() : null;
+        controller.makeMove(move, promotion);
+        highlightedMoves = List.of();
+        if (controller.getStatus().isOver()) {
+            SwingUtilities.invokeLater(() -> JOptionPane.showMessageDialog(this, describeStatus()));
+        }
+    }
+
+    private PieceType askPromotion() {
+        int choice = JOptionPane.showOptionDialog(this, "Promote pawn to:", "Promotion",
+                JOptionPane.DEFAULT_OPTION, JOptionPane.QUESTION_MESSAGE, null, PROMOTION_CHOICES, PROMOTION_CHOICES[0]);
+        return choice < 0 ? PieceType.QUEEN : PROMOTION_CHOICES[choice];
+    }
+
+    private void render() {
+        for (int row = 0; row < SIZE; row++) {
+            for (int column = 0; column < SIZE; column++) {
+                Square square = squares[row][column];
+                Piece piece = controller.getBoard().getPieceAt(square.getPosition());
+                square.setIcon(piece == null ? null : icons.iconFor(piece));
+                square.setHighlighted(isHighlighted(square.getPosition()));
             }
+        }
+        statusLabel.setText(describeStatus());
+    }
 
-            if(squareClicked.isMoveAction()) {
-                Position from = new Position(getActiveSquare().getRow(), getActiveSquare().getColumn());
-                Position to = new Position(squareClicked.getRow(), squareClicked.getColumn());
-                movePiece(from, to);
-                controller.changeTurn();
-                return;
-            }
+    private boolean isHighlighted(Position position) {
+        return highlightedMoves.stream().anyMatch(move -> move.getTo().equals(position));
+    }
 
-            resetSquares();
-
-            Position from = new Position(squareClicked.getRow(), squareClicked.getColumn());
-            Piece piece = controller.getBoard().getPieceAt(from);
-
-            if(piece == null) {
-                return;
-            }
-
-            setActiveSquare(squareClicked);
-            List<Move> moveList = piece.getLegalMoves(controller.getBoard(), from);
-            moveList.stream().forEach(move -> getSquares()[move.getTo().getRow()][move.getTo().getColumn()].setMovable(true));
+    private String describeStatus() {
+        boolean whiteToMove = controller.getState().isWhiteTurn();
+        String toMove = whiteToMove ? "White" : "Black";
+        String other = whiteToMove ? "Black" : "White";
+        GameStatus status = controller.getStatus();
+        return switch (status) {
+            case IN_PROGRESS -> toMove + " to move";
+            case CHECK -> toMove + " to move - check!";
+            case CHECKMATE -> "Checkmate - " + other + " wins";
+            case STALEMATE -> "Stalemate - draw";
         };
     }
-
-    public void resetSquares() {
-        for(int x = 0; x < 8; x++) {
-            for(int y = 0; y < 8; y++) {
-                this.squares[x][y].setMovable(false);
-            }
-        }
-    }
-
-    public Square getActiveSquare() {
-        return this.activeSquare;
-    }
-
-    public void setActiveSquare(Square square) {
-        this.activeSquare = square;
-    }
-
-    public void movePiece(Position from, Position to) {
-        squares[from.getRow()][from.getColumn()].moveIcon(squares[to.getRow()][to.getColumn()]);
-        controller.getBoard().movePiece(from, to);
-        resetSquares();
-    }
-
-    public Square[][] getSquares() {
-        return this.squares;
-    }
-
 }
